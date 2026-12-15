@@ -1,0 +1,22 @@
+{
+  "counts": {
+    "error": 2,
+    "noop": 930,
+    "upserted": 12
+  },
+  "errors": [
+    {
+      "code": "cuseum_401",
+      "message": "token refresh failed",
+      "ref": "contact 10234"
+    }
+  ],
+  "finished_at": "2026-11-23T02:00:48Z",
+  "job": "reconcile",
+  "meta": {
+    "dry_run": "false"
+  },
+  "run_id": "8f0c2a7e-6b1d-4c7a-9b1e-3f2d6c1a9e44",
+  "started_at": "2026-11-23T02:00:24Z",
+  "status": "partial"
+}
