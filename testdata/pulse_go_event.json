@@ -1,0 +1,10 @@
+{
+  "code": "hubspot_429",
+  "fields": {
+    "endpoint": "crm/v3/objects/contacts/search"
+  },
+  "job": "poll",
+  "level": "error",
+  "message": "rate limited after 3 retries",
+  "occurred_at": "2026-11-23T02:00:24Z"
+}
