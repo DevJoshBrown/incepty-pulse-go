@@ -1,0 +1,4 @@
+/bin/
+/pulse-run
+*.test
+coverage.out
