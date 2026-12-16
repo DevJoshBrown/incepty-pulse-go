@@ -1,5 +1,6 @@
 // Command pulse-run runs another command and reports how it went to Pulse as one run of a job, so any script,
-// systemd unit or cron job can be monitored without code changes.
+// systemd unit or cron job can be monitored without code changes. While the command runs, the dashboard shows the
+// job as running.
 //
 //	pulse-run --job extract -- /opt/orderwise/bin/sync --full
 //
@@ -36,6 +37,9 @@ var namePattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
 // waitDelay bounds how long pulse-run waits for output pipes after the command itself has ended. A script's leftover
 // child processes can hold them open; the command's own result is already known by then.
 var waitDelay = 2 * time.Second
+
+// activityInterval is how often the run's live state is sent; tests shorten it.
+var activityInterval = pulse.DefaultActivityInterval
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -90,9 +94,10 @@ parseMeta:
 
 	endpoint, token := lookup(environ, "PULSE_ENDPOINT"), lookup(environ, "PULSE_TOKEN")
 	client := pulse.New(pulse.Config{
-		Endpoint: endpoint,
-		Token:    token,
-		OnError:  func(err error) { fmt.Fprintln(stderr, "pulse-run: not reported:", err) },
+		Endpoint:         endpoint,
+		Token:            token,
+		ActivityInterval: activityInterval,
+		OnError:          func(err error) { fmt.Fprintln(stderr, "pulse-run: not reported:", err) },
 	})
 	if !client.Enabled() {
 		fmt.Fprintln(stderr, "pulse-run: PULSE_ENDPOINT and PULSE_TOKEN are not both set; running the command, not reporting")

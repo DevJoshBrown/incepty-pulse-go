@@ -30,7 +30,10 @@ func main() {
 
 	ctx := context.Background()
 	run := p.StartRun("reconcile")
-	for _, id := range []int{10231, 10232, 10233, 10234} {
+	run.Step("Reconciling contacts")
+	ids := []int{10231, 10232, 10233, 10234}
+	for i, id := range ids {
+		run.Progress(int64(i), int64(len(ids)))
 		if err := syncContact(id); err != nil {
 			// Record ids only: never names, emails or phone numbers.
 			run.RunError("cuseum_401", err.Error(), "contact "+strconv.Itoa(id))
