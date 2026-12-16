@@ -99,7 +99,7 @@ You may add keys specific to the service, such as `orders_checked` or `emails_qu
 
 ## 5. Standard metrics
 
-Send these when they apply. Pulse gives each a purpose-built panel. Panels for metrics are **planned** (Pulse stores the metrics today, but does not show them yet), so sending them now builds up history.
+Send these when they apply. Pulse gives each a purpose-built card in the service page's Metrics panel, covering the last 24 hours.
 
 | Metric | Type | Labels | Send when |
 |---|---|---|---|
@@ -115,7 +115,7 @@ p.Counter("api_calls", 1, pulse.L("api", "hubspot"))
 p.Gauge("data_lag_seconds", time.Since(newest).Seconds(), pulse.L("job", "poll"))
 ```
 
-- **Other metrics** are welcome if they help someone understand the service at a glance. Pulse shows any metric it does not recognise as a plain chart. Good candidates: items in a domain queue, cache hit rate, size of the last export.
+- **Other metrics** are welcome if they help someone understand the service at a glance. Pulse shows any metric it does not recognise as a plain chart of the average value reported each hour, with the latest value. Send them as gauges (`Gauge`): a count of things a run did belongs in the run report's `counts` instead. Good candidates: items in a domain queue, cache hit rate, size of the last export.
 - **Names and label keys** are `snake_case`. At most 3 labels per point, and label values are short. **Never** use an id, an email or free text as a label value, because every distinct value is a new series.
 
 ## 6. Live activity
