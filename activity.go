@@ -13,6 +13,8 @@ const (
 	maxStep          = 80
 	maxActivityCount = 10_000_000_000_000
 	maxLiveRuns      = 100
+	maxSteps         = 20
+	maxStepTime      = 7 * 24 * time.Hour
 	heartbeat        = time.Minute
 )
 
@@ -25,21 +27,58 @@ type activity struct {
 	dirty       bool
 	sent        time.Time // zero until the first update is delivered
 	failing     bool
+	stepAt      time.Time
+	timings     []stepTiming
+}
+
+// stepTiming is the total time a run spent in one named step, reported in the run report.
+type stepTiming struct {
+	name string
+	took time.Duration
 }
 
 // Step says what the run is doing now, in a short plain phrase such as "Reconciling new orders". It clears the
-// progress of the previous step. Shown live on the dashboard; never put personal data in it.
+// progress of the previous step, and times each step for the run report; an empty name ends the current step.
+// Shown live on the dashboard; never put personal data in it.
 func (r *Run) Step(name string) {
 	if r == nil {
 		return
 	}
 	name = truncate(strings.TrimSpace(name), maxStep)
+	now := r.c.now()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.finished || name == r.live.step {
 		return
 	}
-	r.live.step, r.live.hasDone, r.live.hasTotal, r.live.dirty = name, false, false, true
+	r.endStep(now)
+	r.live.step, r.live.stepAt, r.live.hasDone, r.live.hasTotal, r.live.dirty = name, now, false, false, true
+}
+
+// endStep adds the time since the current step began to its total. Steps beyond the first 20 names are not timed.
+func (r *Run) endStep(now time.Time) {
+	if r.live.step == "" {
+		return
+	}
+	took := max(now.Sub(r.live.stepAt), 0)
+	for i := range r.live.timings {
+		if r.live.timings[i].name == r.live.step {
+			r.live.timings[i].took += took
+			return
+		}
+	}
+	if len(r.live.timings) < maxSteps {
+		r.live.timings = append(r.live.timings, stepTiming{r.live.step, took})
+	}
+}
+
+// stepTimes is the run report's "steps": each step's total time in the order the steps began.
+func (r *Run) stepTimes() []map[string]any {
+	out := make([]map[string]any, 0, len(r.live.timings))
+	for _, t := range r.live.timings {
+		out = append(out, map[string]any{"name": t.name, "ms": min(t.took, maxStepTime).Milliseconds()})
+	}
+	return out
 }
 
 // Progress reports how far the current step has got. total <= 0 means the total is unknown.

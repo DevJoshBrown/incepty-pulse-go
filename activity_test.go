@@ -191,3 +191,75 @@ func TestActivityNoop(t *testing.T) {
 	run.Progress(1, 2)
 	New(Config{}).StartRun("poll").Step("x")
 }
+
+func TestStepTimingsInRunReport(t *testing.T) {
+	in, srv := newIngest(t)
+	c, _, _ := client(t, srv)
+	advance := fixedClock(c)
+	run := c.StartRun("reconcile")
+	advance(2 * time.Second) // before the first step: not timed
+	run.Step("Fetching changed orders")
+	advance(10 * time.Second)
+	run.Step("Reconciling new orders")
+	advance(30 * time.Second)
+	run.Step("Reconciling new orders") // same step: no change
+	advance(time.Second)
+	run.Step("Fetching changed orders") // a repeated step adds to its total
+	advance(5 * time.Second)
+	run.Step("")
+	advance(time.Minute) // no step: not timed
+	run.Finish(context.Background(), StatusSuccess)
+	run.Step("late")
+	flush(t, c)
+
+	var rep struct {
+		Steps []struct {
+			Name string `json:"name"`
+			Ms   int64  `json:"ms"`
+		} `json:"steps"`
+	}
+	_ = json.Unmarshal(in.got("/v1/runs")[0], &rep)
+	if len(rep.Steps) != 2 || rep.Steps[0].Name != "Fetching changed orders" || rep.Steps[0].Ms != 15000 ||
+		rep.Steps[1].Name != "Reconciling new orders" || rep.Steps[1].Ms != 31000 {
+		t.Fatalf("steps = %+v", rep.Steps)
+	}
+}
+
+func TestStepTimingLimits(t *testing.T) {
+	in, srv := newIngest(t)
+	c, _, _ := client(t, srv)
+	advance := fixedClock(c)
+	run := c.StartRun("poll")
+	for i := 0; i < maxSteps+3; i++ {
+		run.Step("step " + strings.Repeat("x", i))
+		advance(time.Second)
+	}
+	run.Step("long")
+	advance(8 * 24 * time.Hour)
+	run.Finish(context.Background(), StatusSuccess)
+	quick := c.StartRun("poll")
+	quick.Finish(context.Background(), StatusSuccess)
+	flush(t, c)
+
+	var rep struct {
+		Steps []struct{ Ms int64 } `json:"steps"`
+	}
+	runs := in.got("/v1/runs")
+	_ = json.Unmarshal(runs[0], &rep)
+	if len(rep.Steps) != maxSteps || rep.Steps[0].Ms != 1000 {
+		t.Fatalf("%d steps: %+v", len(rep.Steps), rep.Steps)
+	}
+	if strings.Contains(string(runs[1]), `"steps"`) {
+		t.Error("a run without steps sent an empty list")
+	}
+
+	long := c.StartRun("poll")
+	long.Step("long")
+	advance(8 * 24 * time.Hour)
+	long.Finish(context.Background(), StatusSuccess)
+	flush(t, c)
+	_ = json.Unmarshal(in.got("/v1/runs")[2], &rep)
+	if rep.Steps[0].Ms != maxStepTime.Milliseconds() {
+		t.Fatalf("long step = %d ms", rep.Steps[0].Ms)
+	}
+}
