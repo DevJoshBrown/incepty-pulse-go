@@ -5,6 +5,8 @@ The client for Incepty Pulse, the service monitor. It has two parts, both with n
 - **A Go library** (`pulse`) for services that want to report runs, errors and metrics.
 - **`pulse-run`**, a wrapper that reports any command, script, systemd unit or cron job with no code changes.
 
+Building or changing an Incepty service? Follow [SERVICE_STANDARD.md](SERVICE_STANDARD.md): what every service must report, and a checklist.
+
 This repository is public. It must never contain secrets, tokens or real Incepty hostnames; examples use placeholders.
 
 ## Install
