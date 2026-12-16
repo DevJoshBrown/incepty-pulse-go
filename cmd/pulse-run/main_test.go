@@ -19,6 +19,7 @@ const secret = "s3cr3t-test-token"
 type ingest struct {
 	mu      sync.Mutex
 	reports []map[string]any
+	live    []map[string]any
 	auth    []string
 	URL     string
 }
@@ -39,6 +40,9 @@ func newIngest(t *testing.T) *ingest {
 		if r.URL.Path == "/v1/runs" {
 			in.reports = append(in.reports, body)
 			in.auth = append(in.auth, r.Header.Get("Authorization"))
+		}
+		if r.URL.Path == "/v1/activity" {
+			in.live = append(in.live, body)
 		}
 		in.mu.Unlock()
 		w.WriteHeader(http.StatusAccepted)
@@ -246,5 +250,22 @@ func TestALeftoverBackgroundProcessDoesNotTurnSuccessIntoFailure(t *testing.T) {
 	}
 	if runs := in.runs(); len(runs) != 1 || runs[0]["status"] != "success" {
 		t.Fatalf("reports = %+v", runs)
+	}
+}
+
+func TestLongCommandShowsAsRunning(t *testing.T) {
+	needSh(t)
+	defer func(d time.Duration) { activityInterval = d }(activityInterval)
+	activityInterval = 20 * time.Millisecond
+	in := newIngest(t)
+	if code, _, stderr := do(t, env(in), "--job", "extract", "--", "sh", "-c", "sleep 0.3"); code != 0 || stderr != "" {
+		t.Fatalf("code = %d, stderr = %q", code, stderr)
+	}
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	runID := in.reports[0]["run_id"]
+	if len(in.live) != 2 || in.live[0]["state"] != "running" || in.live[1]["state"] != "finished" ||
+		in.live[0]["job"] != "extract" || in.live[1]["run_id"] != runID {
+		t.Fatalf("activity = %+v", in.live)
 	}
 }

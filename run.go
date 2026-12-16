@@ -34,6 +34,7 @@ type Run struct {
 	dropped  int
 	meta     map[string]string
 	finished bool
+	live     activity
 }
 
 type runError struct {
@@ -42,12 +43,15 @@ type runError struct {
 	Ref     string `json:"ref,omitempty"`
 }
 
-// StartRun begins a run of job. Each run gets a random run_id so retried sends are not counted twice.
+// StartRun begins a run of job. Each run gets a random run_id so retried sends are not counted twice. While the run
+// is open its live state is sent every ActivityInterval when it changes, and repeated every minute.
 func (c *Client) StartRun(job string) *Run {
 	if !c.Enabled() {
 		return nil
 	}
-	return &Run{c: c, job: job, id: c.newID(), started: c.now().UTC(), counts: map[string]int64{}}
+	r := &Run{c: c, job: job, id: c.newID(), started: c.now().UTC(), counts: map[string]int64{}, live: activity{dirty: true}}
+	c.track(r)
+	return r
 }
 
 // Count adds n to the named count. Calls after Finish are ignored. "error" is treated as the run's error count. At most 20 names are kept.

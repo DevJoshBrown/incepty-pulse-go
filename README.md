@@ -39,6 +39,8 @@ p := pulse.New(pulse.Config{
 defer p.Close(context.Background())    // send anything still queued before exit
 
 run := p.StartRun("reconcile")         // job name must match the job registered in Pulse
+run.Step("Reconciling new orders")     // shown live on the dashboard
+run.Progress(340, 810)                 // done, total (0 if unknown)
 run.Count("upserted", 12)
 run.RunError("cuseum_401", "token refresh failed", "contact 10234")
 run.Finish(ctx, pulse.StatusPartial)   // success | partial | failed
@@ -50,13 +52,24 @@ p.Counter("records_synced", 1, pulse.L("job", "poll"))
 
 See [`example/main.go`](example/main.go) for a complete program.
 
+### Live activity
+
+While a run is open, the dashboard shows the job as running, with its current step and progress:
+
+- **`Step(name)`** names what the run is doing now, in a short plain phrase (at most 80 characters). It clears the previous step's progress.
+- **`Progress(done, total)`** says how far the step has got. Pass `total` 0 when it is unknown. Call it as often as you like: it only updates memory.
+- **Sending:** the latest state is sent every 5 seconds when it has changed (`Config.ActivityInterval`), and repeated every minute so a long step never looks stalled. `Finish` marks the job idle.
+- **Short runs** that finish before the first update show nothing, and send nothing.
+- **Always `Finish` a run.** A run left open keeps repeating its state until the process exits, and then shows as stalled after 10 minutes.
+- Updates are sent once each, with no retries: the next update replaces a lost one.
+
 ### Guarantees
 
 The client must never hurt the service using it:
 
 - **No-op without config.** With `Endpoint` or `Token` empty, every call returns immediately.
-- **Never blocks.** `Finish`, `Error`, `Gauge` and `Counter` queue in memory and return. A background goroutine sends.
-- **Bounded.** At most 256 queued reports and 1,000 metric series. Beyond that, data is dropped, not buffered.
+- **Never blocks.** `Finish`, `Step`, `Progress`, `Error`, `Gauge` and `Counter` queue in memory and return. A background goroutine sends.
+- **Bounded.** At most 256 queued reports, 1,000 metric series and 100 open runs with live activity. Beyond that, data is dropped, not buffered.
 - **Short timeouts.** 2 seconds per attempt. Up to 3 retries with backoff on network errors, 429 and 5xx. 4xx errors are not retried.
 - **Never panics.** A nil `*Client` or `*Run` is a valid no-op, and a panicking `OnError` callback is contained.
 - **Limits applied client-side.** Messages, refs and values are truncated. Errors over 50 per run are counted in `meta.pulse_errors_dropped`, not sent. Reports are kept under 64 KB.
@@ -85,6 +98,7 @@ How it behaves:
 
 - **Result:** exit status 0 is a successful run. Anything else is a failed run, with the exit status in the report. A command that cannot start is a failed run and exits 127. A command stopped by a signal is a failed run and exits 128 plus the signal number.
 - **`pulse-run` exits with the command's own status**, so cron and systemd see exactly what they would without it. A Pulse outage, a bad token or a slow network never changes that.
+- **Live activity:** a command that runs longer than 5 seconds shows as running on the dashboard until it ends. `pulse-run` cannot see inside the command, so there is no step or progress.
 - **Output stays yours.** The command's output goes to the usual place and is never sent to Pulse. Only the job name, start and finish times, the result, any `--meta` you pass, and the exit status are reported.
 - **The command does not receive `PULSE_TOKEN`.** The rest of its environment is unchanged.
 - **Stop requests** (SIGTERM, Ctrl+C) are passed to the command, and the run is then reported as failed.

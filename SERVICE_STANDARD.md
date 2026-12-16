@@ -118,13 +118,18 @@ p.Gauge("data_lag_seconds", time.Since(newest).Seconds(), pulse.L("job", "poll")
 - **Other metrics** are welcome if they help someone understand the service at a glance. Pulse shows any metric it does not recognise as a plain chart. Good candidates: items in a domain queue, cache hit rate, size of the last export.
 - **Names and label keys** are `snake_case`. At most 3 labels per point, and label values are short. **Never** use an id, an email or free text as a label value, because every distinct value is a new series.
 
-## 6. Live activity (Planned, do not use yet)
+## 6. Live activity
 
-Pulse will show each running job's current step and progress, such as "Reconciling new orders, 340 of 810". It will mark a running job that goes quiet for 10 minutes as stalled. The library will gain `run.Step("Reconciling new orders")` and `run.Progress(done, total)`.
+Pulse shows each running job's current step and progress, such as "Reconciling new orders, 340 of 810". A running job that goes quiet for 10 minutes is marked stalled and raises a Warning. Needs pulse-go v0.2.0 or later.
 
-Prepare for it now:
-- **Structure long jobs into a few named phases**, such as "Fetching changed orders", "Reconciling new orders" and "Checking for status changes". Write each phase name as a short phrase a person would understand.
-- **Know the total** where that is cheap, such as the number of records fetched before processing them, so progress can be a percentage.
+- **Split long jobs into a few named phases** and call `run.Step` at the start of each, such as "Fetching changed orders", "Reconciling new orders" and "Checking for status changes".
+  - Write each step as a short phrase a person would understand, at most 80 characters.
+  - **Never** put ids, names, emails or other record data in a step. Steps are shown as they are.
+- **Report progress** with `run.Progress(done, total)` inside a phase's loop. Find the total where that is cheap, such as the number of records fetched before processing them, so progress shows as a percentage. Otherwise pass `total` 0.
+- **Call it freely.** `Step` and `Progress` only update memory. The library sends the latest state at most every 5 seconds.
+- **Always `Finish`** the run on every exit path (section 3), so the job shows as idle.
+- **Short jobs** (under about 5 seconds) need nothing: they never show as running.
+- **`pulse-run` jobs** show as running while the command runs, with no step or progress.
 
 ## 7. Machine resources (Planned, do not use yet)
 
@@ -161,4 +166,4 @@ Before handing work back in any Incepty repository, check every item that applie
 - [ ] Standard metrics are sent where they apply (`data_lag_seconds`, `backlog`, `api_*`).
 - [ ] No personal data, secrets or ids in labels, codes or messages.
 - [ ] Tests cover the run reports, and the service's tests pass without Pulse.
-- [ ] Long jobs are split into named phases, ready for live activity.
+- [ ] Long jobs call `run.Step` for each named phase and `run.Progress` inside its loop (section 6), with no record data in step names.

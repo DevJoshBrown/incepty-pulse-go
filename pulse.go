@@ -24,11 +24,12 @@ import (
 
 // Defaults. Every one can be overridden in Config.
 const (
-	DefaultTimeout       = 2 * time.Second
-	DefaultRetries       = 3
-	DefaultFlushInterval = 10 * time.Second
-	DefaultQueueSize     = 256
-	DefaultMaxSeries     = 1000
+	DefaultTimeout          = 2 * time.Second
+	DefaultRetries          = 3
+	DefaultFlushInterval    = 10 * time.Second
+	DefaultQueueSize        = 256
+	DefaultMaxSeries        = 1000
+	DefaultActivityInterval = 5 * time.Second
 )
 
 // Ingest API v1 limits.
@@ -62,6 +63,8 @@ type Config struct {
 	FlushInterval time.Duration
 	// QueueSize bounds queued run reports and events; more are dropped. Default 256.
 	QueueSize int
+	// ActivityInterval is how often changed live activity is sent. Default 5s.
+	ActivityInterval time.Duration
 	// MaxSeries bounds distinct metric series held between flushes; new series beyond it are dropped. Default 1000.
 	MaxSeries int
 	// HTTPClient overrides the client used to send. Its Timeout is ignored in favour of Timeout.
@@ -81,6 +84,10 @@ type Client struct {
 	now     func() time.Time
 	newID   func() string
 	sleep   func(context.Context, time.Duration) bool
+
+	liveMu sync.Mutex
+	live   map[*Run]struct{}
+	sendMu sync.Mutex
 
 	closed    atomic.Bool
 	stop      chan struct{}
@@ -116,6 +123,9 @@ func New(cfg Config) *Client {
 	if c.cfg.QueueSize <= 0 {
 		c.cfg.QueueSize = DefaultQueueSize
 	}
+	if c.cfg.ActivityInterval <= 0 {
+		c.cfg.ActivityInterval = DefaultActivityInterval
+	}
 	if c.cfg.MaxSeries <= 0 {
 		c.cfg.MaxSeries = DefaultMaxSeries
 	}
@@ -127,6 +137,7 @@ func New(cfg Config) *Client {
 	c.enabled = true
 	c.queue = make(chan request, c.cfg.QueueSize)
 	c.metrics = newSeries(c.cfg.MaxSeries)
+	c.live = map[*Run]struct{}{}
 	c.stop = make(chan struct{})
 	c.done = make(chan struct{})
 	go c.loop()
@@ -175,6 +186,8 @@ func (c *Client) loop() {
 	}()
 	t := time.NewTicker(c.cfg.FlushInterval)
 	defer t.Stop()
+	a := time.NewTicker(c.cfg.ActivityInterval)
+	defer a.Stop()
 	for {
 		select {
 		case r := <-c.queue:
@@ -185,18 +198,21 @@ func (c *Client) loop() {
 			c.send(context.Background(), r)
 		case <-t.C:
 			c.sendMetrics(context.Background())
+		case <-a.C:
+			c.sendActivity(context.Background())
 		case <-c.stop:
 			return
 		}
 	}
 }
 
-// Flush sends all metrics collected so far and every report queued before the call, waiting until done or
+// Flush sends the latest live activity, all metrics collected so far and every report queued before the call, waiting until done or
 // ctx ends. Reports are sent in order, so a marker queued behind them tells Flush when they are out.
 func (c *Client) Flush(ctx context.Context) error {
 	if !c.Enabled() || c.closed.Load() {
 		return nil
 	}
+	c.sendActivity(ctx)
 	c.sendMetrics(ctx)
 	flushed := make(chan struct{})
 	select {
