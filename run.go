@@ -119,12 +119,17 @@ func (r *Run) Finish(_ context.Context, status Status) {
 		return
 	}
 	r.finished = true
+	end := r.c.now().UTC()
 	body := map[string]any{
 		"job":         r.job,
 		"run_id":      r.id,
 		"status":      string(status),
 		"started_at":  r.started.Format(time.RFC3339),
-		"finished_at": r.c.now().UTC().Format(time.RFC3339),
+		"finished_at": end.Format(time.RFC3339),
+	}
+	r.endStep(end)
+	if len(r.live.timings) > 0 {
+		body["steps"] = r.stepTimes()
 	}
 	if len(r.counts) > 0 {
 		body["counts"] = maps.Clone(r.counts)

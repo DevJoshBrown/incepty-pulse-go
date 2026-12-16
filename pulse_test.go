@@ -150,6 +150,7 @@ func TestRunReportMatchesContract(t *testing.T) {
 	in, srv := newIngest(t)
 	c, el, _ := client(t, srv)
 	run := c.StartRun("reconcile")
+	run.Step("Reconciling new orders")
 	run.Count("upserted", 10)
 	run.Count("upserted", 2)
 	run.Count("noop", 930)

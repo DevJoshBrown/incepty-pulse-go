@@ -57,6 +57,7 @@ See [`example/main.go`](example/main.go) for a complete program.
 While a run is open, the dashboard shows the job as running, with its current step and progress:
 
 - **`Step(name)`** names what the run is doing now, in a short plain phrase (at most 80 characters). It clears the previous step's progress.
+- **Step timings:** each step is timed from its `Step` call to the next one, or to `Finish`, and the run report lists each step's total time (`steps`). Pulse shows where runs spend their time. A repeated name adds to its total, `Step("")` ends the current step without starting another, and only the first 20 step names are timed.
 - **`Progress(done, total)`** says how far the step has got. Pass `total` 0 when it is unknown. Call it as often as you like: it only updates memory.
 - **Sending:** the latest state is sent every 5 seconds when it has changed (`Config.ActivityInterval`), and repeated every minute so a long step never looks stalled. `Finish` marks the job idle.
 - **Short runs** that finish before the first update show nothing, and send nothing.

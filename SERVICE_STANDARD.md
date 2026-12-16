@@ -120,13 +120,14 @@ p.Gauge("data_lag_seconds", time.Since(newest).Seconds(), pulse.L("job", "poll")
 
 ## 6. Live activity
 
-Pulse shows each running job's current step and progress, such as "Reconciling new orders, 340 of 810". A running job that goes quiet for 10 minutes is marked stalled and raises a Warning. Needs pulse-go v0.2.0 or later.
+Pulse shows each running job's current step and progress, such as "Reconciling new orders, 340 of 810". A running job that goes quiet for 10 minutes is marked stalled and raises a Warning. Needs pulse-go v0.2.0 or later; step timings need v0.3.0.
 
 - **Split long jobs into a few named phases** and call `run.Step` at the start of each, such as "Fetching changed orders", "Reconciling new orders" and "Checking for status changes".
   - Write each step as a short phrase a person would understand, at most 80 characters.
   - **Never** put ids, names, emails or other record data in a step. Steps are shown as they are.
 - **Report progress** with `run.Progress(done, total)` inside a phase's loop. Find the total where that is cheap, such as the number of records fetched before processing them, so progress shows as a percentage. Otherwise pass `total` 0.
 - **Call it freely.** `Step` and `Progress` only update memory. The library sends the latest state at most every 5 seconds.
+- **Step timings come free** from pulse-go v0.3.0: the run report includes how long each step took, and the service page shows where runs spend their time. Keep step names stable from run to run (no counts or dates in them), so the times can be compared.
 - **Always `Finish`** the run on every exit path (section 3), so the job shows as idle.
 - **Short jobs** (under about 5 seconds) need nothing: they never show as running.
 - **`pulse-run` jobs** show as running while the command runs, with no step or progress.
